@@ -2,7 +2,7 @@
 
 import click
 
-from .generator import PasswordOptions, check_strength, CHARSETS
+from .generator import PasswordOptions, check_strength
 
 
 @click.command()
@@ -105,7 +105,7 @@ def main(
                 "\n[Clipboard support not installed: pip install pyperclip]",
                 err=True,
             )
-        except Exception:
+        except Exception:  # noqa: BLE001
             # Clipboard might be unavailable on some systems
             click.echo("\n[Clipboard unavailable]", err=True)
 

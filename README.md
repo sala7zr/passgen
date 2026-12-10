@@ -17,10 +17,12 @@ character from every enabled character class before shuffling for unpredictabili
   generating passwords, tokens, and other security-sensitive values.
 - **Configurable character classes**: Toggle lowercase, uppercase, digits, and symbols.
 - **Exclude ambiguous characters**: Remove easily-confused characters (`l`, `o`, `I`, `O`,
-  `0`, `1`) from default character sets.
+  `0`, `1`) from default character sets. **Note**: This only applies to default character
+  sets, not custom symbol sets.
 - **Custom symbol sets**: Supply your own symbol characters instead of the default.
+  **Note**: Custom symbols are used as-is, even when `--exclude-ambiguous` is used.
 - **Entropy & strength analysis**: Reports password length, active character classes,
-  entropy (in bits), and a strength rating (`weak`, `fair`, `strong`, `very strong`).
+  estimated entropy (in bits), and a strength rating (`weak`, `fair`, `strong`, `very strong`).
 - **Clipboard copy**: Copy generated passwords directly to clipboard (optional, via
   `pyperclip`).
 - **CLI and Python API**: Use from the command line or import the `PasswordOptions`
@@ -29,16 +31,16 @@ character from every enabled character class before shuffling for unpredictabili
 ### Installation
 
 ```bash
-# Install from PyPI or from this repository
-pip install passgen
-```
-
-Or, to install from source:
-
-```bash
+# Install from source (not currently published on PyPI)
 git clone https://github.com/sala7zr/passgen.git
 cd passgen
 pip install .
+```
+
+Or, for development:
+
+```bash
+pip install -e ".[dev]"
 ```
 
 ### Usage
@@ -61,6 +63,9 @@ passgen --length 24 --strength
 # Copy first password to clipboard
 passgen --length 16 --copy
 
+# Use custom symbols
+passgen --length 16 --custom-symbols "!@#$%"
+
 # Combine all options
 passgen --length 32 --strength --copy
 ```
@@ -74,10 +79,10 @@ from passgen.generator import PasswordOptions, check_strength
 opts = PasswordOptions(length=20, lowercase=True, uppercase=True, digits=True, symbols=True)
 passwords = opts.generate()
 
-# Check strength of a password
+# Check strength of a password (heuristic assessment)
 report = check_strength("Xk9#mP2$vLqR!wZ8")
 print(report)
-# {'password': 'Xk9#mP2$vLqR!wZ8', 'length': 16, 'classes': 4, 'entropy': 64.0, 'label': 'very strong'}
+# {'password': 'Xk9#mP2$vLqR!wZ8', 'length': 16, 'classes': 4, 'entropy': 47.6, 'label': 'strong'}
 ```
 
 ### CLI Options
@@ -90,8 +95,8 @@ print(report)
 | `--no-upper` | — | Exclude uppercase letters from the password. |
 | `--no-digits` | — | Exclude digits from the password. |
 | `--no-symbols` | — | Exclude symbols from the password. |
-| `--exclude-ambiguous` | — | Exclude ambiguous characters (`l`, `o`, `I`, `O`, `0`, `1`) from default symbol sets. |
-| `--custom-symbols` | — | Use a custom symbol set instead of the default (e.g. `--custom-symbols "!@#$%"`). |
+| `--exclude-ambiguous` | — | Exclude ambiguous characters (`l`, `o`, `I`, `O`, `0`, `1`) from default symbol sets. **Only applies to default sets, not custom symbols.** |
+| `--custom-symbols` | — | Use a custom symbol set instead of the default (e.g. `--custom-symbols "!@#$%"`). Custom symbols are used as-is. |
 | `--strength` | — | Show entropy and strength analysis after each generated password. |
 | `--copy` | `-c` | Copy the first generated password to the clipboard. |
 
@@ -102,27 +107,35 @@ print(report)
   security-sensitive contexts such as password generation.
 - **Character class guarantees**: At least one character from each enabled class is
   included before shuffling, ensuring all requested character types are present.
-- **Entropy estimation**: The `estimate_entropy()` method uses inclusion-exclusion to
-  count the exact number of valid passwords satisfying the class constraints, then
-  returns `log2(valid_count)` bits of entropy. For example, a 16-character password
-  with all four classes has ~77.8 bits of entropy (vs. the naive `16 * log2(94) ≈ 126.5`).
+- **Entropy estimation**: The `estimate_entropy()` method provides an **upper-bound
+  heuristic** based on the total pool size and generation constraints. It is NOT
+  exact entropy due to overlapping pools and the guarantee constraints. For more
+  accurate estimates, use Monte Carlo sampling or explicit enumeration.
+- **Strength assessment**: `check_strength()` uses a heuristic based on character
+  classes and length. It is NOT a precise entropy calculation — it provides a
+  rough strength rating for user guidance.
 - **Ambiguous character exclusion**: When enabled, removes `l`, `o` from lowercase;
   `I`, `O` from uppercase; `0`, `1` from digits. This only applies to the default
   symbol set; custom symbols are used as-is.
 
 ### Entropy Estimation
 
-The entropy reported by `--strength` and `check_strength()` is based on the number
-of valid passwords that satisfy the configured character class constraints. It uses
-the inclusion-exclusion principle:
+The entropy reported by `--strength` and `estimate_entropy()` is an **upper-bound
+heuristic**, not exact entropy. The generator guarantees at least one character
+from each enabled pool, which constrains the output space. The exact entropy would
+require counting all valid passwords via inclusion-exclusion, but overlapping pools
+(e.g., custom symbols overlapping with default symbols, or characters shared across
+classes) make this computationally expensive and potentially misleading.
 
+The estimate uses:
 ```
-valid = Σ_{S ⊆ pools} (-1)^{|S|} (total_size - Σ_{i∈S} pool_size_i)^length
-entropy = log2(valid)
+guaranteed_entropy = Σ log2(pool_size_i)  (one char from each pool)
+remaining_entropy = (length - k) * log2(full_charset_size)
+total = min(guaranteed_entropy + remaining_entropy, length * log2(full_charset_size))
 ```
 
-This gives the exact log2 of the number of possible passwords given the constraints,
-which is more accurate than naive `length * log2(pool_size)` when classes are mixed.
+This provides a reasonable upper bound that accounts for the full alphabet size and
+generation constraints.
 
 ### Development
 
@@ -146,8 +159,15 @@ This project is licensed under the **MIT License** — see the [LICENSE](LICENSE
 
 ### Limitations
 
-- Custom symbols that contain ambiguous characters (when `--exclude-ambiguous` is used)
-  are not automatically filtered; the option only applies to the default symbol sets.
-- Clipboard functionality requires the optional `pyperclip` dependency.
+- **Custom symbols and ambiguous exclusion**: Custom symbols are not filtered when
+  `--exclude-ambiguous` is used. The exclusion only applies to default character
+  sets.
+- **Entropy estimation**: The entropy values are upper-bound heuristics, not exact
+  entropy calculations. Exact entropy would require enumeration of all valid
+  passwords, which is computationally expensive.
+- **Strength assessment**: `check_strength()` uses a heuristic based on character
+  classes and length, not precise entropy. It provides guidance, not exact security.
+- **Clipboard functionality**: Requires the optional `pyperclip` dependency.
+- **Not published on PyPI**: Install from source or use `pip install -e .`.
 - For truly high-security environments, consider using a dedicated password manager
   or hardware security module rather than CLI-generated passwords.

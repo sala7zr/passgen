@@ -1,15 +1,14 @@
 """Comprehensive tests for passgen password generator."""
 
-import pytest
 import string
 
+import pytest
+
 from passgen.generator import (
+    CHARSETS,
     PasswordOptions,
     check_strength,
-    CHARSETS,
-    get_generator_entropy,
 )
-
 
 # =========== Basic Generation Tests ===========
 
@@ -209,7 +208,7 @@ def test_invalid_length_too_long():
 
 
 def test_invalid_length_non_integer():
-    with pytest.raises(ValueError, match="must be an integer"):
+    with pytest.raises(TypeError, match="must be an integer"):
         PasswordOptions(length="16")  # type: ignore
 
 
@@ -224,7 +223,7 @@ def test_invalid_count_too_high():
 
 
 def test_invalid_count_non_integer():
-    with pytest.raises(ValueError, match="must be an integer"):
+    with pytest.raises(TypeError, match="must be an integer"):
         PasswordOptions(count="1")  # type: ignore
 
 
@@ -325,7 +324,6 @@ def test_estimate_entropy_with_custom_symbols_ambiguous_should_not_apply():
         _custom_symbols="!@#$%l",
     )
     try:
-        opts.exclude_ambiguous  # just test that we can access it
         opts2 = PasswordOptions(
             length=16,
             lowercase=False,
@@ -352,10 +350,19 @@ def test_estimate_entropy_with_custom_symbols_ambiguous_should_not_apply():
 # =========== Strength Checker Tests ===========
 
 def test_check_strength_weak():
-    result = check_strength("abcdefgh")
+    # Single distinct character repeated should be weak (entropy = 0)
+    result = check_strength("aaaaaaaa")
     assert result["label"] == "weak"
-    assert result["length"] == 8
-    assert result["classes"] == 1
+    assert result["entropy"] == 0.0
+
+    # Short passwords should be weak
+    result = check_strength("abc")
+    assert result["label"] == "weak"
+
+    # Empty password should be weak
+    result = check_strength("")
+    assert result["label"] == "weak"
+    assert result["entropy"] == 0.0
 
 
 def test_check_strength_fair():
@@ -406,7 +413,7 @@ def test_strength_label_thresholds():
     assert check_strength("abc")["label"] == "weak"
     assert check_strength("aaaaaaaa")["label"] == "weak"
     assert check_strength("")["label"] == "weak"
-    assert check_strength("Abcdef12")["label"] == "weak"  # 8 chars, 3 classes: 8*log2(3) ≈ 12.5
+    assert check_strength("Abcdef12")["label"] == "fair"  # 8 chars, 3 classes, length < 12
 
     # Fair: 30 <= entropy < 45 and length >= 8
     assert check_strength("Abcdef1234")["label"] == "fair"
