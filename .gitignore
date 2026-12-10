@@ -35,9 +35,6 @@ htmlcov/
 nosetests.xml
 coverage.xml
 *.cover
-*.pyc
-*.cgi
-*.pyo
 
 # Cython generated files
 *.so
@@ -49,10 +46,7 @@ ENV/
 env.bak/
 env.zip
 venv.zip
-venv/.git
-.venv
-env/.venv
-.venv/
+.env
 
 # IDE / editors
 .vscode/
@@ -69,14 +63,14 @@ Thumbs.db
 # Logs
 *.log
 
-# Environment variables
-.env
-.ENV
+# Environment variables (per-project)
 .env.local
 .env.development
-.env.production
-.env.test
+.env.testing
 
 # Secrets
 *.pem
 *.key
+
+# Claude Code session data
+.claude/settings.local.json

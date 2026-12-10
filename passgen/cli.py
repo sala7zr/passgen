@@ -1,8 +1,8 @@
-"""Command-line interface for passgen."""
+"""Command-line interface for passgen with improved error handling and UX."""
 
 import click
 
-from .generator import PasswordOptions, check_strength
+from .generator import PasswordOptions, check_strength, CHARSETS
 
 
 @click.command()
@@ -33,20 +33,21 @@ from .generator import PasswordOptions, check_strength
 @click.option(
     "--exclude-ambiguous",
     is_flag=True,
-    help="Exclude ambiguous chars (l, o, I, O, 0, 1)",
+    help="Exclude ambiguous characters (l, o, I, O, 0, 1) from default symbol sets",
 )
 @click.option(
     "--custom-symbols",
     type=str,
-    help="Use custom symbol set instead of default",
+    default=None,
+    help="Use custom symbol set instead of default (overrides --no-symbols behavior)",
 )
 @click.option(
-    "--strength", is_flag=True, help="Show strength analysis"
+    "--strength", is_flag=True, help="Show strength analysis after each password"
 )
 @click.option(
     "--copy", "-c",
     is_flag=True,
-    help="Copy first password to clipboard",
+    help="Copy the first generated password to clipboard",
 )
 def main(
     length: int,
@@ -60,19 +61,27 @@ def main(
     strength: bool,
     copy: bool,
 ) -> None:
-    """Generate secure random passwords."""
-    opts = PasswordOptions(
-        length=length,
-        lowercase=not no_lower,
-        uppercase=not no_upper,
-        digits=not no_digits,
-        symbols=not no_symbols,
-        exclude_ambiguous=exclude_ambiguous,
-        count=count,
-        _custom_symbols=custom_symbols,
-    )
+    """Generate secure random passwords with configurable character classes."""
+    try:
+        opts = PasswordOptions(
+            length=length,
+            lowercase=not no_lower,
+            uppercase=not no_upper,
+            digits=not no_digits,
+            symbols=not no_symbols,
+            exclude_ambiguous=exclude_ambiguous,
+            count=count,
+            _custom_symbols=custom_symbols,
+        )
+    except ValueError as e:
+        click.echo(f"Error: {e}", err=True)
+        raise SystemExit(1)
 
     passwords = opts.generate()
+
+    if not passwords:
+        click.echo("No passwords generated.", err=True)
+        raise click.Exit(code=1)
 
     for pwd in passwords:
         click.echo(pwd)
@@ -85,17 +94,19 @@ def main(
                 f"Strength: {report['label']}"
             )
 
-    if copy and passwords:
+    if copy:
         try:
-            import pyperclip
+            import pyperclip  # optional dependency
+
             pyperclip.copy(passwords[0])
             click.echo("\n[Copied to clipboard]", err=True)
         except ImportError:
             click.echo(
-                "\n[Install pyperclip: pip install pyperclip]",
+                "\n[Clipboard support not installed: pip install pyperclip]",
                 err=True,
             )
         except Exception:
+            # Clipboard might be unavailable on some systems
             click.echo("\n[Clipboard unavailable]", err=True)
 
 
